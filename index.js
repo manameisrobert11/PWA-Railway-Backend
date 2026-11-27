@@ -278,6 +278,33 @@ app.get("/socket-test", (_req, res) => {
   res.type("text/plain").send("OK");
 });
 
+// Insert an offline scan without overwriting an existing serial.
+// A conflict stays on the device for review, including an ambiguous retry.
+for (const [route, table, event] of [
+  ['/api/offline-sync/main', 'scans', 'new-scan'],
+  ['/api/offline-sync/alt', 'scans_alt', 'new-scan-alt'],
+]) {
+  app.post(route, async (req, res) => {
+    const r = req.body || {};
+    const serial = String(r.serial || '').trim();
+    const timestamp = r.timestamp ? new Date(r.timestamp) : new Date();
+    if (!serial || Number.isNaN(timestamp.getTime())) return res.status(400).json({ error: 'Valid serial and timestamp required' });
+    try {
+      const [result] = await pool.execute(
+        `INSERT INTO ${table} (serial, stage, operator, wagon1Id, wagon2Id, wagon3Id, receivedAt, loadedAt, destination, grade, railType, spec, lengthM, qrRaw, qrPngPath, timestamp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',?)`,
+        [serial, r.stage || 'received', r.operator || 'unknown', r.wagon1Id || '', r.wagon2Id || '', r.wagon3Id || '', r.receivedAt || '', r.loadedAt || '', r.destination || '', r.grade || '', r.railType || '', r.spec || '', r.lengthM || '', r.qrRaw || '', timestamp]
+      );
+      io.emit(event, { ...r, serial, id: result.insertId, timestamp: timestamp.toISOString() });
+      res.json({ ok: true, id: result.insertId });
+      generateQrPngAndPersist(table, result.insertId, r.qrRaw || serial).catch(() => {});
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Serial already exists; queued scan retained for review' });
+      console.error('[OFFLINE SYNC] insert failed:', error);
+      res.status(500).json({ error: 'Could not save queued scan' });
+    }
+  });
+}
+
 // ---------- MAIN PIPELINE ----------
 
 // Add a new scan — UPSERT by serial
