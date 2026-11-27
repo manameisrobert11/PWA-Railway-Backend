@@ -11,6 +11,8 @@ import http from "http";
 import { Server } from "socket.io";
 import mysql from "mysql2/promise";
 
+XLSX.set_fs(fs);
+
 // ----- BOOT TAG (change this string each deploy to prove new code is running)
 console.log("BOOT TAG:", "2025-01-21-rail-v3-fixed");
 
@@ -41,7 +43,9 @@ const app = express();
 const ALLOWED_ORIGINS = [
   "https://pwarailway.netlify.app",
   process.env.FRONTEND_URL,
-  process.env.LOCAL_ORIGIN || "http://localhost:5173",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  process.env.LOCAL_ORIGIN,
 ].filter(Boolean);
 
 // Function to check if origin is allowed (supports Netlify deploy previews)

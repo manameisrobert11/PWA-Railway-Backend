@@ -12,6 +12,6 @@ services:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: 20.17.0
+        value: 22.22.0
       - key: CORS_ORIGIN
         value: "*"
